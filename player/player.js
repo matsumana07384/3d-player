@@ -147,8 +147,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
 
   // 複数アニメーションの重複実行を防ぐための判定
   function isBusy() {
-    return jumpT >= 0 || spinT >= 0 || waveT >= 0 || bothWaveT >= 0 || hopscotchT >= 0 || takeAwayT >= 0 || winkT >= 0 || touchT >= 0 || frontT >= 0 || headSpinT >= 0 || powerSpinT >= 0 ||
-      umbrellaHoldT >= 0 || umbrellaOpenT >= 0 || umbrellaCloseT >= 0 || umbrellaReleaseT >= 0;
+    return animationTimers().some((timer) => timer >= 0);
   }
 
   stage.addEventListener('pointerdown', (e) => {
@@ -230,6 +229,23 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   let umbrellaOpen = false;
   let umbrellaPendingOpen = false; // ひらくボタン経由で持たせた場合、飛んできた直後に自動で開く
 
+  const animationTimers = () => [
+    jumpT, spinT, waveT, bothWaveT, hopscotchT, takeAwayT, winkT,
+    touchT, frontT, headSpinT, powerSpinT, umbrellaHoldT, umbrellaOpenT,
+    umbrellaCloseT, umbrellaReleaseT,
+  ];
+
+  function resetFeet() {
+    footL.position.copy(footLHome);
+    footR.position.copy(footRHome);
+    footL.rotation.set(0, 0, 0);
+    footR.rotation.set(0, 0, 0);
+  }
+
+  function setSelected(items, selected) {
+    items.forEach((item) => item.classList.toggle('is-selected', item === selected));
+  }
+
   function normalizeAngle(angle) {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
   }
@@ -250,12 +266,6 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
     chara.position.set(0, 0, 0);
     chara.rotation.set(0, 0, 0);
     bouncer.position.y = 0;
-    bouncer.scale.set(1, 1, 1);
-    head.rotation.set(0, 0, 0);
-    footL.position.copy(footLHome);
-    footR.position.copy(footRHome);
-    footL.rotation.set(0, 0, 0);
-    footR.rotation.set(0, 0, 0);
     playSound('hopscotch');
     setControlsHidden(true);
   }
@@ -316,23 +326,11 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   }
 
   function resetAnimationsForFront() {
-    jumpT = -1;
-    spinT = -1;
-    waveT = -1;
-    bothWaveT = -1;
-    hopscotchT = -1;
-    takeAwayT = -1;
-    winkT = -1;
-    touchT = -1;
-    frontT = -1;
-    headSpinT = -1;
-    powerSpinT = -1;
+    jumpT = spinT = waveT = bothWaveT = hopscotchT = takeAwayT = -1;
+    winkT = touchT = frontT = headSpinT = powerSpinT = -1;
 
     bouncer.scale.set(1, 1, 1);
-    footL.position.copy(footLHome);
-    footR.position.copy(footRHome);
-    footL.rotation.set(0, 0, 0);
-    footR.rotation.set(0, 0, 0);
+    resetFeet();
     armL.rotation.set(0, 0, -0.3);
     armR.rotation.set(0, 0, 0.3);
     eyeR.scale.y = 1;
@@ -396,11 +394,15 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   const categoryPanels = document.querySelectorAll('.category-panel');
   // キャラクターごとのアニメーション対応表。
   // 四足歩行キャラクターを追加するときは、ここへ別プロファイルを登録する。
+  const commonAnimationHandlers = {
+    randomPlay,
+    front: faceFront,
+    jump,
+    touch: playTouch,
+  };
   const animationProfiles = {
     pompom: {
-      randomPlay,
-      front: faceFront,
-      jump,
+      ...commonAnimationHandlers,
       takeAway,
       wave,
       bothWave,
@@ -416,10 +418,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
       umbrellaRelease: releaseUmbrella,
     },
     triceratops: {
-      randomPlay,
-      front: faceFront,
-      jump,
-      touch: playTouch,
+      ...commonAnimationHandlers,
     },
   };
   const actionHandlers = animationProfiles[animationProfile] || animationProfiles.pompom;
@@ -454,7 +453,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
       Object.entries(accessories).forEach(([name, group]) => {
         group.visible = name === 'beret' || name === selected;
       });
-      accessoryButtons.forEach((item) => item.classList.toggle('is-selected', item === button));
+      setSelected(accessoryButtons, button);
     });
   });
 
@@ -471,8 +470,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
       if (!backgroundThemes[theme]) return;
       document.body.classList.remove(...Object.keys(backgroundThemes).map((name) => `theme-${name}`));
       document.body.classList.add(`theme-${theme}`);
-      document.querySelectorAll('.world-button').forEach((item) =>
-        item.classList.toggle('is-selected', item === button));
+      setSelected(document.querySelectorAll('.world-button'), button);
     });
   });
 
@@ -520,8 +518,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   document.querySelectorAll('.stamp-choice').forEach((button) => {
     button.addEventListener('click', () => {
       selectedStamp = button.dataset.stamp;
-      document.querySelectorAll('.stamp-choice').forEach((item) =>
-        item.classList.toggle('is-selected', item === button));
+      setSelected(document.querySelectorAll('.stamp-choice'), button);
     });
   });
 
@@ -799,7 +796,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
         chara.position.z = 0;
       } else {
         const p = frontT / duration;
-        const ease = 1 - Math.pow(1 - p, 3);
+        const ease = easeOutCubic(p);
         chara.rotation.x = THREE.MathUtils.lerp(frontFromX, 0, ease);
         chara.rotation.y = THREE.MathUtils.lerp(frontFromY, frontToY, ease);
         chara.rotation.z = THREE.MathUtils.lerp(frontFromZ, 0, ease);
@@ -846,10 +843,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
         hopscotchT = -1;
         chara.position.x = 0;
         chara.rotation.z = 0;
-        footL.position.copy(footLHome);
-        footR.position.copy(footRHome);
-        footL.rotation.set(0, 0, 0);
-        footR.rotation.set(0, 0, 0);
+        resetFeet();
       } else {
         const step = hopscotchT / (duration / 3);
         const phase = Math.min(2, Math.floor(step));

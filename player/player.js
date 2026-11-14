@@ -192,6 +192,10 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
       else playTouch(e.clientX, e.clientY);
     }
   });
+  stage.addEventListener('pointercancel', () => {
+    dragging = false;
+    stage.classList.remove('grabbing');
+  });
 
   // --- animation state machine ---------------------------------
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -369,6 +373,9 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   function headSpin() {
     if (isBusy()) return;
     headSpinT = 0;
+    // 頭だけを回す演出なので、ドラッグ後に残った本体の慣性を止める。
+    // これを残すと、正面を向いていても本体が少しずつ回り続ける。
+    velY = 0;
     headTiltHoldX = 0;
     headTiltHoldZ = 0;
   }

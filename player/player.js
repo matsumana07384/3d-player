@@ -472,6 +472,10 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
     front: faceFront,
     jump,
     touch: playTouch,
+    sleep,
+    eat,
+    hide,
+    balloon: holdBalloon,
   };
   const animationProfiles = {
     pompom: {
@@ -484,10 +488,6 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
       spin,
       headSpin,
       powerSpin,
-      sleep,
-      eat,
-      hide,
-      balloon: holdBalloon,
       touch: playTouch,
       umbrellaHold: holdUmbrella,
       umbrellaOpen: openUmbrella,

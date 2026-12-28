@@ -49,23 +49,21 @@ GitHub Pagesで公開しているサイト：
 ```text
 /
 ├─ index.html                  # キャラクター選択画面
-├─ player/
+├─ 3d-player/
 │  ├─ index.html               # 共通プレイヤー画面
 │  ├─ player.js                # 共通UI・描画・操作・写真モード
-│  └─ player.css               # 共通スタイル
-├─ characters/
-│  ├─ pompom.js                # Pompomのモデル定義
-│  └─ triceratops.js           # Triceratopsのモデル定義
-├─ pompom/
-│  ├─ index.html               # 旧URLからの互換リダイレクト
-│  └─ favicon.svg              # 🍮🤖 favicon
+│  ├─ player.css               # 共通スタイル
+│  ├─ characters/              # キャラクターモデル
+│  ├─ pompom/                  # Pompom用の入口
+│  └─ tri/                     # Triceratops用の入口
+├─ ice-merge/                  # 次に追加するゲーム
 ├─ FEATURE_REQUIREMENTS.md     # 今後の子ども向け機能の要件定義
 └─ package.json
 ```
 
 ### キャラクター追加
 
-キャラクター生成ファクトリに `animationProfile` を持たせ、`player/player.js` の
+キャラクター生成ファクトリに `animationProfile` を持たせ、`3d-player/player.js` の
 `characterFactories` と `animationProfiles` に登録します。
 
 キャラクターごとに対応するアニメーションだけを有効化できるため、二足歩行と四足歩行のように体の構造が異なるキャラクターにも対応できます。

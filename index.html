@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>3D Player</title>
-    <link rel="icon" href="./pompom/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="./3d-player/pompom/favicon.svg" type="image/svg+xml" />
   <style>
     :root {
       --bg: #fff8e7;
@@ -64,6 +64,25 @@
       transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.16s ease;
     }
 
+    .game-list {
+      display: grid;
+      gap: 18px;
+      justify-items: center;
+    }
+
+    .game-list a {
+      width: min(280px, 80vw);
+    }
+
+    .game-list .coming-soon {
+      color: #9b8068;
+      background: #f2eadb;
+      border-color: #cdbda8;
+      box-shadow: 0 5px 0 #cdbda8;
+      cursor: default;
+      pointer-events: none;
+    }
+
     a:hover {
       background: var(--accent);
     }
@@ -83,8 +102,10 @@
 <body>
   <main>
     <h1>3D Player</h1>
-    <a href="./player/?character=pompom">🍮 Pompom</a>
-    <a href="./player/?character=triceratops">🦕 Triceratops</a>
+    <div class="game-list">
+      <a href="./3d-player/">🎮 3D Player</a>
+      <a class="coming-soon" aria-disabled="true">🧊 Ice Merge（準備中）</a>
+    </div>
   </main>
 </body>
 

@@ -1,5 +1,5 @@
-import { createPompomCharacter } from '../characters/pompom.js';
-import { createTriceratopsCharacter } from '../characters/triceratops.js';
+import { createPompomCharacter } from './characters/pompom.js';
+import { createTriceratopsCharacter } from './characters/triceratops.js';
 
 (() => {
   const THREE = window.THREE;

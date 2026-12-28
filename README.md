@@ -58,7 +58,7 @@ GitHub Pagesで公開しているサイト：
 │  └─ tri/                     # Triceratops用の入口
 ├─ tropical-ice-merge/
 │  ├─ index.html               # ゲーム入口
-│  ├─ game.html                # ゲーム画面のHTML
+│  ├─ index.html               # ゲーム画面のHTML
 │  ├─ game.css                 # ゲーム画面のスタイル
 │  └─ game.js                  # ゲームロジック・描画・入力
 ├─ FEATURE_REQUIREMENTS.md     # 今後の子ども向け機能の要件定義

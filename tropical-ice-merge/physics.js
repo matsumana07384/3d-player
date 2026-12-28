@@ -1,6 +1,6 @@
 (function (api) {
   'use strict';
-  const { Math2D, VIEWPORT, TABLE_BOUNDS, UI_LAYOUT, PHYSICS_CONFIG, ICE_SPECS, getDifficultySpec, getIceSpec } = api;
+  const { Math2D, VIEWPORT, TABLE_BOUNDS, UI_LAYOUT, PHYSICS_CONFIG, ICE_SPECS, DEFAULT_DIFFICULTY_ID, getDifficultySpec, getIceSpec } = api;
 
   // 5. ドメイン状態・純粋Query・Command更新
   // ==========================================

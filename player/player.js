@@ -110,6 +110,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
 
   const soundPatterns = {
     tap: [{ frequency: 620, duration: 0.08, type: 'sine' }],
+    bubble: [{ frequency: 520, duration: 0.08, type: 'sine' }, { frequency: 780, duration: 0.12, type: 'sine' }],
     jump: [{ frequency: 460, duration: 0.1, type: 'triangle' }, { frequency: 760, duration: 0.14, type: 'triangle' }],
     wink: [{ frequency: 720, duration: 0.09, type: 'sine' }, { frequency: 980, duration: 0.12, type: 'sine' }],
     hopscotch: [{ frequency: 420, duration: 0.08, type: 'square' }, { frequency: 560, duration: 0.08, type: 'square' }, { frequency: 720, duration: 0.12, type: 'square' }],
@@ -177,11 +178,28 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
     reaction.addEventListener('animationend', () => reaction.remove(), { once: true });
   }
 
+  function showBubblePlay(x, y) {
+    const bubbles = ['🫧', '🫧', '🫧'];
+    const stars = ['⭐', '✨', '🌟'];
+    [...bubbles, ...stars].forEach((symbol, index) => {
+      const reaction = document.createElement('span');
+      reaction.className = index < bubbles.length ? 'bubble-reaction' : 'bubble-star-reaction';
+      reaction.textContent = symbol;
+      reaction.style.left = `${x + (index - 2.5) * 18}px`;
+      reaction.style.top = `${y + (index % 2) * 14}px`;
+      reaction.style.animationDelay = `${index * 35}ms`;
+      document.body.appendChild(reaction);
+      reaction.addEventListener('animationend', () => reaction.remove(), { once: true });
+    });
+  }
+
   function playTouch(x = innerWidth / 2, y = innerHeight / 2) {
     if (isBusy()) return;
     touchScreen();
     playSound('tap');
+    playSound('bubble');
     showTapReaction(x, y);
+    showBubblePlay(x, y);
   }
 
   stage.addEventListener('pointerup', (e) => {

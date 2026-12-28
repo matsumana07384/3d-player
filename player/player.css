@@ -46,6 +46,31 @@ body.theme-space { color: #FFF8E7; }
   18% { opacity: 1; transform: translate(-50%, -60%) scale(1.15) rotate(8deg); }
   100% { opacity: 0; transform: translate(-50%, -180%) scale(0.9) rotate(18deg); }
 }
+.bubble-reaction,
+.bubble-star-reaction {
+  position: fixed;
+  z-index: 4;
+  pointer-events: none;
+  font-size: clamp(24px, 5vw, 42px);
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  animation: bubble-float 1.15s ease-out forwards;
+}
+.bubble-star-reaction {
+  font-size: clamp(20px, 4vw, 34px);
+  animation-name: bubble-sparkle;
+  animation-duration: 0.8s;
+}
+@keyframes bubble-float {
+  0% { opacity: 0; transform: translate(-50%, -40%) scale(0.45); }
+  18% { opacity: 1; transform: translate(-50%, -65%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -220%) scale(1.2); }
+}
+@keyframes bubble-sparkle {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-20deg); }
+  25% { opacity: 1; transform: translate(-50%, -80%) scale(1.15) rotate(10deg); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(0.7) rotate(25deg); }
+}
 
 header {
   position: fixed; top: 24px; left: 0; right: 0;
@@ -464,4 +489,6 @@ body.photo-mode .photo-tools { display: flex; }
 @media (prefers-reduced-motion: reduce) {
   .controls button { transition: none; }
   .tap-reaction { animation-duration: 0.01ms; }
+  .bubble-reaction,
+  .bubble-star-reaction { animation-duration: 0.01ms; }
 }

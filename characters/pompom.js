@@ -97,7 +97,8 @@ export function createPompomCharacter({ THREE, scene, COLORS, mat, ball }) {
   head.add(ribbon);
 
   const glasses = new THREE.Group();
-  glasses.position.set(0, 0.1, 0.93);
+  // 顔の表面より前に置き、レンズが目や頬へ食い込まないようにする。
+  glasses.position.set(0, 0.1, 1.08);
   const glassesMat = new THREE.MeshBasicMaterial({ color: COLORS.cocoa, side: THREE.DoubleSide });
   const lensL = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 8, 24), glassesMat);
   const lensR = lensL.clone();

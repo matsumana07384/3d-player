@@ -331,60 +331,115 @@
   const SPRITE_CANVAS_SIZE = 380;
   const SPRITE_CENTER_OFFSET_Y = 24;
 
+  // 高精細アイス用の軽量プロシージャル質感。乱数テーブルは共有し、
+  // スプライト生成のたびにノイズを作り直さない。
+  const ProceduralNoise2D = (() => {
+    const size = 64;
+    const mask = size - 1;
+    const values = new Float32Array(size * size);
+    const random = Math2D.createSeededRandom(20261229);
+    for (let i = 0; i < values.length; i++) values[i] = random();
+
+    function sample(x, y) {
+      const x0 = Math.floor(x) & mask;
+      const y0 = Math.floor(y) & mask;
+      const x1 = (x0 + 1) & mask;
+      const y1 = (y0 + 1) & mask;
+      const tx = x - Math.floor(x);
+      const ty = y - Math.floor(y);
+      const smoothX = tx * tx * (3 - 2 * tx);
+      const smoothY = ty * ty * (3 - 2 * ty);
+      const a = values[y0 * size + x0];
+      const b = values[y0 * size + x1];
+      const c = values[y1 * size + x0];
+      const d = values[y1 * size + x1];
+      return a + (b - a) * smoothX + (c - a) * smoothY + (a - b - c + d) * smoothX * smoothY;
+    }
+
+    function fbm(x, y) {
+      return sample(x, y) * 0.58 + sample(x * 2.1 + 7, y * 2.1 + 11) * 0.28 + sample(x * 4.2 + 17, y * 4.2 + 3) * 0.14;
+    }
+
+    return Object.freeze({ sample, fbm });
+  })();
+
+  const ShaderSurface = (() => {
+    function hexToRgb(hex) {
+      const value = parseInt(hex.replace('#', ''), 16);
+      return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+    }
+
+    function shade(normalX, normalY, normalZ, palette, roughness) {
+      const length = Math.hypot(normalX, normalY, normalZ) || 1;
+      const nx = normalX / length;
+      const ny = normalY / length;
+      const nz = normalZ / length;
+      const diffuse = Math2D.clamp(nx * -0.42 + ny * -0.56 + nz * 0.74, 0, 1);
+      const rim = Math.pow(1 - Math.max(0, nz), 2.2) * 0.28;
+      const highlight = Math.pow(Math.max(0, nx * -0.24 + ny * -0.32 + nz * 0.91), roughness) * 0.28;
+      const light = Math2D.clamp(diffuse * 0.72 + rim + highlight, 0, 1);
+      const channels = [0, 1, 2].map((index) => {
+        const dark = palette[3][index];
+        const mid = palette[2][index];
+        const main = palette[1][index];
+        const hi = palette[0][index];
+        if (light < 0.38) return dark + (mid - dark) * (light / 0.38);
+        if (light < 0.78) return mid + (main - mid) * ((light - 0.38) / 0.4);
+        return main + (hi - main) * ((light - 0.78) / 0.22);
+      });
+      return channels;
+    }
+
+    function renderScoop(c, cx, cy, radius, colors, seed) {
+      const palette = colors.map(hexToRgb);
+      const size = Math.ceil(radius * 2.28);
+      const image = c.createImageData(size, size);
+      const data = image.data;
+      const center = size * 0.5;
+
+      for (let py = 0; py < size; py++) {
+        for (let px = 0; px < size; px++) {
+          const u = (px + 0.5 - center) / (radius * 1.08);
+          const v = (py + 0.5 - center) / (radius * 1.08);
+          const distance = Math.hypot(u, v);
+          if (distance > 1.04) continue;
+          const noise = ProceduralNoise2D.fbm(u * 5.2 + seed, v * 5.2 + seed * 0.7);
+          const pores = ProceduralNoise2D.sample(u * 18 + seed, v * 18 - seed);
+          const relief = Math.sin(v * 18 + noise * 4) * 0.08 + (noise - 0.5) * 0.18;
+          const z = Math.sqrt(Math.max(0.04, 1 - Math.min(0.96, distance * distance)));
+          const rgb = shade(u - relief, v - relief * 0.6, z, palette, 18);
+          const alpha = Math2D.clamp((1.03 - distance) * 20, 0, 1);
+          const index = (py * size + px) * 4;
+          const poreShade = pores < 0.28 ? 0.82 : 1;
+          data[index] = rgb[0] * poreShade;
+          data[index + 1] = rgb[1] * poreShade;
+          data[index + 2] = rgb[2] * poreShade;
+          data[index + 3] = alpha * 255;
+        }
+      }
+
+      c.putImageData(image, cx - size / 2, cy - size / 2);
+      c.save();
+      c.fillStyle = 'rgba(255,255,255,0.62)';
+      c.beginPath();
+      c.ellipse(cx - radius * 0.36, cy - radius * 0.4, radius * 0.25, radius * 0.13, -0.55, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    return Object.freeze({ renderScoop });
+  })();
+
   const IceArtKit = Object.freeze({
-    scoop(c, sx, sy, sr, hiCol, mainCol, midCol, deepCol) {
+    scoop(c, sx, sy, sr, hiCol, mainCol, midCol, deepCol, seed = 1) {
       c.save();
       c.fillStyle = 'rgba(38, 14, 4, 0.24)';
       c.beginPath();
       c.ellipse(sx + sr * 0.04, sy + sr * 0.72, sr * 0.96, sr * 0.36, 0, 0, Math.PI * 2);
       c.fill();
 
-      const g = c.createRadialGradient(sx - sr * 0.36, sy - sr * 0.42, sr * 0.08, sx, sy, sr * 1.12);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.22, hiCol);
-      g.addColorStop(0.58, mainCol);
-      g.addColorStop(0.86, midCol);
-      g.addColorStop(1, deepCol);
-      c.fillStyle = g;
-      c.beginPath();
-      c.arc(sx, sy, sr, 0, Math.PI * 2);
-      c.fill();
-
-      // 結晶スジ・気泡・微細な凹凸を重ねて、平面的な円に見えないようにする。
-      c.save();
-      c.beginPath();
-      c.arc(sx, sy, sr * 0.96, 0, Math.PI * 2);
-      c.clip();
-      c.strokeStyle = 'rgba(255,255,255,0.24)';
-      c.lineWidth = Math.max(1.4, sr * 0.018);
-      for (let i = -4; i <= 4; i++) {
-        c.beginPath();
-        c.moveTo(sx - sr * 0.86, sy + i * sr * 0.18);
-        c.quadraticCurveTo(sx, sy + i * sr * 0.22 + Math.sin(i * 2.4) * sr * 0.08, sx + sr * 0.86, sy + i * sr * 0.18);
-        c.stroke();
-      }
-      for (let i = 0; i < 28; i++) {
-        const angle = i * 2.399;
-        const distance = sr * (0.18 + ((i * 37) % 71) / 100);
-        const px = sx + Math.cos(angle) * distance;
-        const py = sy + Math.sin(angle) * distance;
-        const pore = sr * (0.012 + (i % 4) * 0.006);
-        c.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.3)' : 'rgba(55,25,10,0.13)';
-        c.beginPath();
-        c.arc(px, py, pore, 0, Math.PI * 2);
-        c.fill();
-      }
-      c.restore();
-
-      c.strokeStyle = 'rgba(255,255,255,0.44)';
-      c.lineWidth = Math.max(2, sr * 0.035);
-      c.beginPath();
-      c.arc(sx, sy, sr * 0.92, Math.PI * 1.05, Math.PI * 1.72);
-      c.stroke();
-      c.fillStyle = 'rgba(255,255,255,0.55)';
-      c.beginPath();
-      c.ellipse(sx - sr * 0.36, sy - sr * 0.4, sr * 0.28, sr * 0.15, -0.55, 0, Math.PI * 2);
-      c.fill();
+      // ピクセル単位の陰影で、単純なグラデーションより立体的なアイス球にする。
+      ShaderSurface.renderScoop(c, sx, sy, sr, [hiCol, mainCol, midCol, deepCol], seed);
       c.restore();
     },
 
@@ -656,31 +711,31 @@
   const ICE_RENDER_RECIPES = Object.freeze({
     1(c, s) {
       IceArtKit.mintLeaf(c, 22, -46, 36, -0.5);
-      IceArtKit.scoop(c, 0, -18, 63, s.hiCol, s.mainColor, s.midCol, s.deepCol);
+      IceArtKit.scoop(c, 0, -18, 63, s.hiCol, s.mainColor, s.midCol, s.deepCol, 101);
       IceArtKit.glossyCherry(c, -16, -66, 15, 1, 26);
       IceArtKit.glassVessel(c, { wTop: 76, wBot: 50, yTop: 6, hCup: 54, tint: s.glassTint, innerColor: '#56cfe1', sauceColor: '#0096c7' });
     },
     2(c, s) {
       IceArtKit.citrusSlice(c, -45, -42, 32, '#f59f00', '#ffe033');
-      IceArtKit.scoop(c, 5, -20, 60, s.hiCol, s.mainColor, s.midCol, s.deepCol);
+      IceArtKit.scoop(c, 5, -20, 60, s.hiCol, s.mainColor, s.midCol, s.deepCol, 202);
       IceArtKit.glassVessel(c, { wTop: 68, wBot: 43, yTop: 0, hCup: 74, tint: s.glassTint, innerColor: '#fff066', sauceColor: '#e89f00' });
     },
     3(c, s) {
       IceArtKit.citrusSlice(c, -46, -42, 32, '#1e8238', '#9ef038');
       IceArtKit.wafer(c, 36, -48, 26, 44, 0.38);
-      IceArtKit.scoop(c, 2, -18, 61, s.hiCol, s.mainColor, s.midCol, s.deepCol);
+      IceArtKit.scoop(c, 2, -18, 61, s.hiCol, s.mainColor, s.midCol, s.deepCol, 303);
       IceArtKit.glassVessel(c, { wTop: 70, wBot: 43, yTop: 2, hCup: 73, tint: s.glassTint, innerColor: '#9ef05a', sauceColor: '#2d9900' });
     },
     4(c, s) {
-      IceArtKit.scoop(c, -26, -25, 48, s.hiCol, s.mainColor, s.midCol, s.deepCol);
-      IceArtKit.scoop(c, 25, -20, 46, '#fae8ff', '#d896ff', '#9d4edd', '#3c096c');
+      IceArtKit.scoop(c, -26, -25, 48, s.hiCol, s.mainColor, s.midCol, s.deepCol, 404);
+      IceArtKit.scoop(c, 25, -20, 46, '#fae8ff', '#d896ff', '#9d4edd', '#3c096c', 405);
       IceArtKit.glossyCherry(c, 0, -58, 15, 1, 28);
       IceArtKit.glassVessel(c, { wTop: 80, wBot: 40, yTop: 0, hCup: 52, tint: s.glassTint, innerColor: '#c77dff', sauceColor: '#4a1082', hasStem: true });
     },
     5(c, s) {
       IceArtKit.citrusSlice(c, -45, -42, 34, '#f76707', '#ffa922');
-      IceArtKit.scoop(c, -19, -25, 47, s.hiCol, s.mainColor, s.midCol, s.deepCol);
-      IceArtKit.scoop(c, 25, -21, 45, '#fff6cc', '#ffc93c', '#eb7d0e', '#943500');
+      IceArtKit.scoop(c, -19, -25, 47, s.hiCol, s.mainColor, s.midCol, s.deepCol, 505);
+      IceArtKit.scoop(c, 25, -21, 45, '#fff6cc', '#ffc93c', '#eb7d0e', '#943500', 506);
       IceArtKit.waffleCone(c, { cx: 0, yTop: -2, wTop: 70, wBot: 30, hCone: 92, dripColor: '#ffd166', dripDeepColor: '#d96b00' });
     },
     6(c, s) {

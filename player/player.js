@@ -97,6 +97,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   // 逆立ち時に頭頂部が床へ届く高さ（モデルの頭頂部基準）
   const headSpinContactHeight = 3.6;
 
+
   // --- interaction: drag to rotate ----------------------------
   let dragging = false, moved = 0, px = 0, py = 0;
   let velY = 0; // inertia
@@ -111,6 +112,9 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   const soundPatterns = {
     tap: [{ frequency: 620, duration: 0.08, type: 'sine' }],
     bubble: [{ frequency: 520, duration: 0.08, type: 'sine' }, { frequency: 780, duration: 0.12, type: 'sine' }],
+    sleep: [{ frequency: 300, duration: 0.16, type: 'sine' }, { frequency: 220, duration: 0.22, type: 'sine' }],
+    eat: [{ frequency: 540, duration: 0.07, type: 'triangle' }, { frequency: 680, duration: 0.08, type: 'triangle' }],
+    hide: [{ frequency: 680, duration: 0.08, type: 'sine' }, { frequency: 420, duration: 0.14, type: 'sine' }],
     jump: [{ frequency: 460, duration: 0.1, type: 'triangle' }, { frequency: 760, duration: 0.14, type: 'triangle' }],
     wink: [{ frequency: 720, duration: 0.09, type: 'sine' }, { frequency: 980, duration: 0.12, type: 'sine' }],
     hopscotch: [{ frequency: 420, duration: 0.08, type: 'square' }, { frequency: 560, duration: 0.08, type: 'square' }, { frequency: 720, duration: 0.12, type: 'square' }],
@@ -238,6 +242,9 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   let powerSpinFromX = 0;
   let powerSpinFromY = 0;
   let powerSpinFromZ = 0;
+  let sleepT = -1;
+  let eatT = -1;
+  let hideT = -1;
   let headTiltHoldX = 0;
   let headTiltHoldZ = 0;
   let blinkT = 0;
@@ -255,7 +262,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   const animationTimers = () => [
     jumpT, spinT, waveT, bothWaveT, hopscotchT, takeAwayT, winkT,
     touchT, frontT, headSpinT, powerSpinT, umbrellaHoldT, umbrellaOpenT,
-    umbrellaCloseT, umbrellaReleaseT,
+    umbrellaCloseT, umbrellaReleaseT, sleepT, eatT, hideT,
   ];
 
   function resetFeet() {
@@ -295,6 +302,9 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   function takeAway() { if (!isBusy()) takeAwayT = 0; }
   function wink() { if (!isBusy()) { winkT = 0; playSound('wink'); } }
   function touchScreen() { if (!isBusy()) touchT = 0; }
+  function sleep() { if (!isBusy()) { sleepT = 0; playSound('sleep'); } }
+  function eat() { if (!isBusy()) { eatT = 0; playSound('eat'); } }
+  function hide() { if (!isBusy()) { hideT = 0; playSound('hide'); } }
   function randomPlay() {
     if (isBusy()) return;
     const actions = Object.keys(actionHandlers).filter((name) => name !== 'randomPlay' && name !== 'front');
@@ -351,6 +361,9 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   function resetAnimationsForFront() {
     jumpT = spinT = waveT = bothWaveT = hopscotchT = takeAwayT = -1;
     winkT = touchT = frontT = headSpinT = powerSpinT = -1;
+    sleepT = eatT = hideT = -1;
+    chara.visible = true;
+    chara.position.x = 0;
 
     bouncer.scale.set(1, 1, 1);
     resetFeet();
@@ -437,6 +450,9 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
       spin,
       headSpin,
       powerSpin,
+      sleep,
+      eat,
+      hide,
       touch: playTouch,
       umbrellaHold: holdUmbrella,
       umbrellaOpen: openUmbrella,
@@ -477,7 +493,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
     button.addEventListener('click', () => {
       const selected = button.dataset.accessory;
       Object.entries(accessories).forEach(([name, group]) => {
-        group.visible = name === 'beret' || name === selected;
+        group.visible = selected === 'none' ? false : name === 'beret' || name === selected;
       });
       setSelected(accessoryButtons, button);
     });
@@ -898,6 +914,73 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
         bouncer.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
       }
     }
+
+    // sleep: slowly curl down and wake up again.
+    if (sleepT >= 0) {
+      sleepT += dt;
+      const duration = 3.4;
+      if (sleepT >= duration) {
+        sleepT = -1;
+        head.rotation.set(0, 0, 0);
+        chara.rotation.z = 0;
+      } else {
+        const p = sleepT / duration;
+        const settle = Math.sin(Math.min(1, p * 2) * Math.PI / 2);
+        const wake = p > 0.72 ? (p - 0.72) / 0.28 : 0;
+        head.rotation.z -= settle * 0.34 * (1 - wake);
+        head.rotation.x += settle * 0.12 * (1 - wake);
+        bouncer.position.y -= settle * 0.08 * (1 - wake);
+        armL.rotation.z += settle * 0.18 * (1 - wake);
+        armR.rotation.z -= settle * 0.18 * (1 - wake);
+        eyeL.scale.y = eyeR.scale.y = p > 0.3 && p < 0.82 ? 0.12 : 1;
+      }
+    }
+
+    // eat: bob toward a pretend pudding and make a happy chewing motion.
+    if (eatT >= 0) {
+      eatT += dt;
+      const duration = 2.4;
+      if (eatT >= duration) {
+        eatT = -1;
+        head.rotation.set(0, 0, 0);
+      } else {
+        const p = eatT / duration;
+        const chew = Math.abs(Math.sin(p * Math.PI * 5));
+        head.rotation.x += 0.16 * Math.sin(p * Math.PI * 2);
+        head.rotation.z += 0.04 * Math.sin(p * Math.PI * 6);
+        bouncer.position.y += chew * 0.05;
+        armL.rotation.z -= chew * 0.18;
+        armR.rotation.z += chew * 0.18;
+      }
+    }
+
+    // hide: leave the stage, disappear briefly, then pop back in.
+    if (hideT >= 0) {
+      hideT += dt;
+      const duration = 3.2;
+      if (hideT >= duration) {
+        hideT = -1;
+        chara.visible = true;
+        chara.position.x = 0;
+        bouncer.scale.set(1, 1, 1);
+      } else {
+        const p = hideT / duration;
+        if (p < 0.28) {
+          const leave = easeOutCubic(p / 0.28);
+          chara.position.x = -leave * 3.1;
+          bouncer.scale.set(1 - leave * 0.25, 1 - leave * 0.25, 1 - leave * 0.25);
+        } else if (p < 0.62) {
+          chara.visible = false;
+        } else {
+          chara.visible = true;
+          const appear = (p - 0.62) / 0.38;
+          chara.position.x = -3.1 * (1 - easeOutCubic(appear));
+          const scale = 0.75 + easeOutCubic(appear) * 0.25;
+          bouncer.scale.set(scale, scale, scale);
+        }
+      }
+    }
+
 
     // take away: 両手を上げて、キャラクターが上空へ飛んでいく
     if (takeAwayT >= 0) {

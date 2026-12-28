@@ -95,7 +95,11 @@
         }
       }
 
-      c.putImageData(image, cx - size / 2, cy - size / 2);
+      const surface = document.createElement('canvas');
+      surface.width = size;
+      surface.height = size;
+      surface.getContext('2d').putImageData(image, 0, 0);
+      c.drawImage(surface, cx - size / 2, cy - size / 2);
       c.save();
       c.fillStyle = 'rgba(255,255,255,0.62)';
       c.beginPath();
@@ -104,7 +108,69 @@
       c.restore();
     }
 
-    return Object.freeze({ renderScoop });
+    function renderSwirl(c, width, height, colors, opts = {}) {
+      const { curlDir = 1, coils = 3.5 } = opts;
+      const palette = colors.map(hexToRgb);
+      const w = Math.ceil(width * 1.28);
+      const h = Math.ceil(height * 1.12);
+      const image = c.createImageData(w, h);
+      const data = image.data;
+
+      function field(u, v) {
+        const t = (0.86 - v) / 1.76;
+        if (t < -0.08 || t > 1.03) return null;
+        const tc = Math2D.clamp(t, 0, 1);
+        const tipCurl = tc > 0.72 ? Math.pow((tc - 0.72) / 0.28, 2) * 0.22 * curlDir : 0;
+        const centerX = Math.sin(tc * Math.PI * 1.55) * 0.045 * curlDir + tipCurl;
+        const phase = tc * coils - (u - centerX) * 0.38 * curlDir;
+        const frac = phase - Math.floor(phase);
+        const pillow = Math.sin(frac * Math.PI);
+        const taper = Math.pow(Math.max(0, 1 - tc), 0.76) * 0.8 + 0.014;
+        const halfW = taper * (0.76 + 0.28 * pillow);
+        const localX = (u - centerX) / Math.max(0.018, halfW);
+        if (Math.abs(localX) > 1.08) return null;
+        const ridge = 1 - Math.pow(Math.abs(Math.sin(localX * 5.2 + tc * 9.5 * curlDir)), 0.7);
+        const z = Math.sqrt(Math.max(0.03, 1 - Math.min(0.97, localX * localX)));
+        return { t, localX, pillow, ridge, z, heightVal: z * 0.58 + pillow * 0.24 + ridge * 0.16 };
+      }
+
+      const halfW = w * 0.5;
+      const halfH = h * 0.5;
+      for (let py = 0; py < h; py++) {
+        for (let px = 0; px < w; px++) {
+          const u = (px + 0.5 - halfW) / halfW;
+          const v = (py + 0.5 - halfH) / halfH;
+          const f = field(u, v);
+          if (!f) continue;
+          const edge = Math2D.clamp((1 - Math.abs(f.localX)) * 18, 0, 1);
+          const top = Math2D.clamp((1.01 - f.t) * 28, 0, 1);
+          const bottom = Math2D.clamp((0.82 + 0.1 * f.z - v) * 22, 0, 1);
+          const alpha = Math.min(edge, top, bottom);
+          if (alpha <= 0) continue;
+
+          const eps = 0.014;
+          const fx = field(u + eps, v);
+          const fy = field(u, v + eps);
+          const hx = fx ? fx.heightVal : f.heightVal * 0.85;
+          const hy = fy ? fy.heightVal : f.heightVal * 0.85;
+          const nx = -((hx - f.heightVal) / eps) * 0.42 + f.localX * 0.52;
+          const ny = -((hy - f.heightVal) / eps) * 0.42 - 0.12;
+          const rgb = shade(nx, ny, f.z * 0.88 + 0.16, palette, 42);
+          const index = (py * w + px) * 4;
+          data[index] = rgb[0];
+          data[index + 1] = rgb[1];
+          data[index + 2] = rgb[2];
+          data[index + 3] = alpha * 255;
+        }
+      }
+      const surface = document.createElement('canvas');
+      surface.width = w;
+      surface.height = h;
+      surface.getContext('2d').putImageData(image, 0, 0);
+      c.drawImage(surface, -halfW, -halfH);
+    }
+
+    return Object.freeze({ renderScoop, renderSwirl });
   })();
 
   const IceArtKit = Object.freeze({
@@ -125,33 +191,7 @@
       c.save();
       c.translate(cx, bottomY - height * 0.48);
       if (tilt !== 0) c.rotate(tilt);
-
-      const tiers = Math.max(3, Math.round(coils));
-      for (let i = tiers - 1; i >= 0; i--) {
-        const t = i / tiers;
-        const y = height * 0.36 - t * height * 0.76;
-        const rx = width * (0.48 - t * 0.34);
-        const ry = height * 0.145;
-        const ox = curlDir * t * width * 0.12;
-
-        const g = c.createLinearGradient(ox - rx, y - ry, ox + rx, y + ry);
-        g.addColorStop(0, paletteHex.hi);
-        g.addColorStop(0.45, paletteHex.main);
-        g.addColorStop(0.82, paletteHex.mid);
-        g.addColorStop(1, paletteHex.deep);
-        c.fillStyle = g;
-        c.beginPath();
-        c.ellipse(ox, y, rx, ry, curlDir * 0.12, 0, Math.PI * 2);
-        c.fill();
-        c.lineWidth = 1.6;
-        c.strokeStyle = 'rgba(70, 30, 10, 0.22)';
-        c.stroke();
-        c.strokeStyle = 'rgba(255,255,255,0.42)';
-        c.lineWidth = 2.2;
-        c.beginPath();
-        c.ellipse(ox - rx * 0.1, y - ry * 0.28, rx * 0.62, ry * 0.28, curlDir * 0.12, Math.PI * 1.05, Math.PI * 1.72);
-        c.stroke();
-      }
+      ShaderSurface.renderSwirl(c, width, height, [paletteHex.hi, paletteHex.main, paletteHex.mid, paletteHex.deep], { curlDir, coils });
 
       // 頂点カール
       c.fillStyle = paletteHex.hi;

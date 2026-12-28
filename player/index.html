@@ -33,6 +33,12 @@
     <button class="stamp-choice is-selected" type="button" data-stamp="💖">💖</button>
     <button class="stamp-choice" type="button" data-stamp="⭐">⭐</button>
     <button class="stamp-choice" type="button" data-stamp="🌸">🌸</button>
+    <button id="btnCharacterStamp" type="button" class="stamp-choice" aria-label="キャラクターをスタンプにする">🍮</button>
+    <form id="stampForm" class="stamp-form">
+      <label class="sr-only" for="stampInput">スタンプの文字</label>
+      <input id="stampInput" type="text" maxlength="4" placeholder="😊" autocomplete="off" />
+      <button type="submit" aria-label="スタンプを追加">＋</button>
+    </form>
     <button id="btnPhotoSave" type="button">📸 Save</button>
     <button id="btnPhotoExit" type="button">✕ Exit</button>
   </div>

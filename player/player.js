@@ -104,6 +104,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   let selectedStamp = '💖';
   let activeFrameIndex = 0;
   let photoStamps = [];
+  let characterStickerImage = null;
   let audioContext = null;
   let soundEnabled = localStorage.getItem('pompom-sound') !== 'muted';
 
@@ -487,17 +488,63 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   }
   function updatePhotoStamps() {
     photoStampsLayer.replaceChildren();
-    photoStamps.forEach(({ emoji, x, y }) => {
+    photoStamps.forEach((stampData, index) => {
       const stamp = document.createElement('span');
-      stamp.className = 'photo-stamp';
-      stamp.textContent = emoji;
-      stamp.style.left = `${x}px`;
-      stamp.style.top = `${y}px`;
+      const isCharacter = stampData.type === 'character';
+      stamp.className = isCharacter ? 'photo-character-stamp' : 'photo-stamp';
+      if (isCharacter) {
+        if (!stampData.image) return;
+        const image = document.createElement('img');
+        image.src = stampData.image;
+        image.alt = 'キャラクター';
+        image.draggable = false;
+        stamp.appendChild(image);
+        stamp.style.width = `${stampData.size || 150}px`;
+      } else {
+        stamp.textContent = stampData.emoji;
+      }
+      stamp.dataset.stampIndex = String(index);
+      stamp.style.left = `${stampData.x}px`;
+      stamp.style.top = `${stampData.y}px`;
       photoStampsLayer.appendChild(stamp);
     });
   }
+  function createCharacterStickerImage() {
+    const stickerRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+    stickerRenderer.setSize(256, 256);
+    stickerRenderer.setPixelRatio(1);
+    const stickerScene = new THREE.Scene();
+    stickerScene.add(new THREE.HemisphereLight(0xFFFBEF, 0xE8D5B0, 1.2));
+    const stickerLight = new THREE.DirectionalLight(0xFFFFFF, 0.9);
+    stickerLight.position.set(3, 5, 4);
+    stickerScene.add(stickerLight);
+    const stickerCharacter = chara.clone(true);
+    stickerCharacter.position.set(0, 0, 0);
+    stickerCharacter.rotation.set(0, 0, 0);
+    stickerScene.add(stickerCharacter);
+    const bounds = new THREE.Box3().setFromObject(stickerCharacter);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    stickerCharacter.position.y -= bounds.min.y;
+    const stickerCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+    stickerCamera.position.set(0, size.y * 0.52, Math.max(5, size.y * 2.3));
+    stickerCamera.lookAt(0, size.y * 0.52, 0);
+    stickerRenderer.render(stickerScene, stickerCamera);
+    const image = stickerRenderer.domElement.toDataURL('image/png');
+    stickerRenderer.dispose();
+    return image;
+  }
   function placePhotoStamp(x, y) {
+    if (selectedStamp === 'character') {
+      placeCharacterStamp(x, y);
+      return;
+    }
     photoStamps.push({ emoji: selectedStamp, x, y });
+    updatePhotoStamps();
+  }
+  function placeCharacterStamp(x = innerWidth / 2, y = innerHeight / 2) {
+    characterStickerImage ||= createCharacterStickerImage();
+    photoStamps.push({ type: 'character', image: characterStickerImage, x, y, size: 150 });
     updatePhotoStamps();
   }
   function enterPhotoMode() {
@@ -522,11 +569,59 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
     activeFrameIndex = (activeFrameIndex + 1) % frameClasses.length;
     updatePhotoFrame();
   });
-  document.querySelectorAll('.stamp-choice').forEach((button) => {
+  const stampChoices = document.querySelectorAll('.stamp-choice');
+  stampChoices.forEach((button) => {
     button.addEventListener('click', () => {
+      if (button.id === 'btnCharacterStamp') {
+        selectedStamp = 'character';
+        setSelected(stampChoices, button);
+        return;
+      }
       selectedStamp = button.dataset.stamp;
+      setSelected(stampChoices, button);
+    });
+  });
+  document.getElementById('stampForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = document.getElementById('stampInput');
+    const value = input.value.trim();
+    if (!value) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'stamp-choice';
+    button.dataset.stamp = value;
+    button.textContent = value;
+    document.getElementById('stampForm').before(button);
+    button.addEventListener('click', () => {
+      selectedStamp = value;
       setSelected(document.querySelectorAll('.stamp-choice'), button);
     });
+    selectedStamp = value;
+    setSelected(document.querySelectorAll('.stamp-choice'), button);
+    input.value = '';
+  });
+  photoStampsLayer.addEventListener('pointerdown', (event) => {
+    const element = event.target.closest('.photo-stamp, .photo-character-stamp');
+    if (!element) return;
+    event.stopPropagation();
+    const index = Number(element.dataset.stampIndex);
+    const data = photoStamps[index];
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const originalX = data.x;
+    const originalY = data.y;
+    const move = (moveEvent) => {
+      data.x = originalX + moveEvent.clientX - startX;
+      data.y = originalY + moveEvent.clientY - startY;
+      element.style.left = `${data.x}px`;
+      element.style.top = `${data.y}px`;
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end, { once: true });
   });
 
   categoryTabs.forEach((tab) => {
@@ -561,7 +656,16 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   function drawPhotoDecorations(context, width, height) {
     const scaleX = width / innerWidth;
     const scaleY = height / innerHeight;
-    photoStamps.forEach(({ emoji, x, y }) => {
+    photoStamps.forEach(({ type, emoji, image, x, y, size }) => {
+      if (type === 'character' && image) {
+        const stickerImage = new Image();
+        stickerImage.src = image;
+        if (stickerImage.complete) {
+          const stickerSize = (size || 150) * scaleX;
+          context.drawImage(stickerImage, x * scaleX - stickerSize / 2, y * scaleY - stickerSize / 2, stickerSize, stickerSize);
+        }
+        return;
+      }
       context.font = `${Math.max(36, 58 * scaleX)}px sans-serif`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';

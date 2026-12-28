@@ -1,6 +1,6 @@
 (function (api) {
   'use strict';
-  const { Math2D, VIEWPORT, TABLE_BOUNDS, UI_LAYOUT, PHYSICS_CONFIG, ICE_SPECS, getDifficultySpec, getIceSpec, traceRoundedRect, computeAimRay, clearPointerInput, resetSession, launchShooterIce } = api;
+  const { Math2D, VIEWPORT, TABLE_BOUNDS, UI_LAYOUT, PHYSICS_CONFIG, ICE_SPECS, DIFFICULTY_SPECS, getDifficultySpec, getIceSpec, traceRoundedRect, computeAimRay, clampShooterX, clearPointerInput, resetSession, launchShooterIce } = api;
 
   // 6. Canvas描画レンダラー
   // ==========================================

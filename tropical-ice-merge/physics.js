@@ -527,6 +527,7 @@
 
   api.createInitialSessionState = createInitialSessionState;
   api.computeAimRay = computeAimRay;
+  api.clampShooterX = clampShooterX;
   api.clearPointerInput = clearPointerInput;
   api.launchShooterIce = launchShooterIce;
   api.resetSession = resetSession;

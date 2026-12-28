@@ -334,7 +334,7 @@
     });
   }
   async function startApplication() {
-    await Promise.all(modulePaths.map(loadScript));
+    for (const modulePath of modulePaths) await loadScript(modulePath);
 const canvasEl = document.getElementById('gameCanvas');
   const ctx = canvasEl ? canvasEl.getContext('2d') : null;
   if (!canvasEl || !ctx) return;

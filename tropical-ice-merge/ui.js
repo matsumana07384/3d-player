@@ -1,6 +1,6 @@
 (function (api) {
   'use strict';
-  const { Math2D, VIEWPORT, TABLE_BOUNDS, UI_LAYOUT, PHYSICS_CONFIG, ICE_SPECS, getDifficultySpec, getIceSpec, traceRoundedRect } = api;
+  const { Math2D, VIEWPORT, TABLE_BOUNDS, UI_LAYOUT, PHYSICS_CONFIG, ICE_SPECS, getDifficultySpec, getIceSpec, traceRoundedRect, computeAimRay, clearPointerInput, resetSession, launchShooterIce } = api;
 
   // 6. Canvas描画レンダラー
   // ==========================================
@@ -203,6 +203,233 @@
     });
   }
 
+  // ==========================================
+  // 7. DOMビュー＆入力結線（nullガード・二重登録防止）
+  // ==========================================
+  function createModalView(iceAtlas) {
+    const startModal = document.getElementById('startModal');
+    const helpModal = document.getElementById('helpModal');
+    const confirmModal = document.getElementById('confirmModal');
+    const gameOverModal = document.getElementById('gameOverModal');
+    const titleIceCanvas = document.getElementById('titleIceCanvas');
+    const resultIceCanvas = document.getElementById('resultIceCanvas');
+    const startOverallBest = document.getElementById('startOverallBest');
+    const startSelectedBest = document.getElementById('startSelectedBest');
+    const levelButtons = Array.from(document.querySelectorAll('#levelSelectList .level-option'));
+    const soundOnIcon = document.getElementById('soundOnIcon');
+    const soundOffIcon = document.getElementById('soundOffIcon');
+    let titleDrawn = false;
+
+    function toggleModal(el, active) {
+      if (!el) return;
+      el.classList.toggle('active', active);
+    }
+
+    return Object.freeze({
+      hideAllModals() {
+        toggleModal(startModal, false);
+        toggleModal(helpModal, false);
+        toggleModal(confirmModal, false);
+        toggleModal(gameOverModal, false);
+      },
+      showStartScreen(selectedDifficultyId, scoreRepo) {
+        if (!titleDrawn && titleIceCanvas) {
+          const tCtx = titleIceCanvas.getContext('2d');
+          if (tCtx) {
+            tCtx.clearRect(0, 0, titleIceCanvas.width, titleIceCanvas.height);
+            iceAtlas.draw(tCtx, 10, 38, 42, 27, 1, true);
+            titleDrawn = true;
+          }
+        }
+        toggleModal(helpModal, false);
+        toggleModal(confirmModal, false);
+        toggleModal(gameOverModal, false);
+        this.syncStartScreen(selectedDifficultyId, scoreRepo);
+        toggleModal(startModal, true);
+      },
+      syncStartScreen(selectedDifficultyId, scoreRepo) {
+        const spec = getDifficultySpec(selectedDifficultyId);
+        if (startOverallBest) startOverallBest.textContent = scoreRepo.getOverallBestScore().toLocaleString();
+        if (startSelectedBest) startSelectedBest.textContent = `${spec.badgeText}: ${scoreRepo.getBestScore(spec.id).toLocaleString()}`;
+        Object.keys(DIFFICULTY_SPECS).forEach((id) => {
+          const el = document.getElementById(`bestScore-${id}`);
+          if (el) el.textContent = scoreRepo.getBestScore(id).toLocaleString();
+        });
+        levelButtons.forEach((btn) => btn.classList.toggle('selected', btn.dataset.difficulty === spec.id));
+      },
+      showHelpModal() { toggleModal(helpModal, true); },
+      hideHelpModal() { toggleModal(helpModal, false); },
+      isHelpOpen() { return Boolean(helpModal && helpModal.classList.contains('active')); },
+      showRestartConfirm() { toggleModal(confirmModal, true); },
+      hideRestartConfirm() { toggleModal(confirmModal, false); },
+      isConfirmOpen() { return Boolean(confirmModal && confirmModal.classList.contains('active')); },
+      syncSoundIcon(isEnabled) {
+        if (soundOnIcon) soundOnIcon.style.display = isEnabled ? 'block' : 'none';
+        if (soundOffIcon) soundOffIcon.style.display = isEnabled ? 'none' : 'block';
+      },
+      showGameOver(session, levelBestScore) {
+        const bestSpec = getIceSpec(session.maxLevelReached);
+        const diffSpec = getDifficultySpec(session.difficultyId);
+        const badge = document.getElementById('resultDifficultyBadge');
+        const iceName = document.getElementById('bestIceName');
+        const orders = document.getElementById('resultOrders');
+        const scoreEl = document.getElementById('resultScore');
+        const highEl = document.getElementById('resultHighScore');
+        if (badge) { badge.textContent = diffSpec.badgeText; badge.style.backgroundColor = diffSpec.badgeBg; }
+        if (iceName) iceName.textContent = `Lv.${bestSpec.level} ${bestSpec.name}`;
+        if (orders) orders.textContent = String(session.ordersCompleted);
+        if (scoreEl) scoreEl.textContent = session.score.toLocaleString();
+        if (highEl) highEl.textContent = levelBestScore.toLocaleString();
+        if (resultIceCanvas) {
+          const rCtx = resultIceCanvas.getContext('2d');
+          if (rCtx) {
+            rCtx.clearRect(0, 0, resultIceCanvas.width, resultIceCanvas.height);
+            iceAtlas.draw(rCtx, bestSpec.level, 38, 42, 26, 1, true);
+          }
+        }
+        toggleModal(gameOverModal, true);
+      },
+    });
+  }
+
+  function bindOn(id, eventName, handler) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener(eventName, handler);
+  }
+
+  function bindInputControllers({ canvasEl, session, audio, scoreRepo, modalView, onStartSelectedLevel, onRestartSameLevel, onReturnToTitle }) {
+    function toLogicalPoint(clientX, clientY) {
+      const rect = canvasEl.getBoundingClientRect();
+      const w = rect.width > 1 ? rect.width : VIEWPORT.width;
+      const h = rect.height > 1 ? rect.height : VIEWPORT.height;
+      return {
+        x: Math2D.finiteOr(((clientX - rect.left) / w) * VIEWPORT.width, VIEWPORT.centerX),
+        y: Math2D.finiteOr(((clientY - rect.top) / h) * VIEWPORT.height, TABLE_BOUNDS.spawnY),
+      };
+    }
+
+    canvasEl.addEventListener('pointerdown', (e) => {
+      audio.unlock();
+      if (session.isGameOver || session.isTitleScreen || session.isPaused) return;
+      const pt = toLogicalPoint(e.clientX, e.clientY);
+      if (pt.y < UI_LAYOUT.playableTopY || pt.y > UI_LAYOUT.cancelZoneY) return;
+      session.pointer.isDown = true;
+      session.pointer.id = e.pointerId;
+      session.pointer.startX = pt.x;
+      session.pointer.startY = pt.y;
+      session.pointer.currX = pt.x;
+      session.pointer.currY = pt.y;
+      session.pointer.canceled = false;
+      if (session.shooter.ready) {
+        session.shooter.x = clampShooterX(pt.x, session.shooter.level);
+        session.shooter.aimAngle = -Math.PI / 2;
+      }
+    });
+
+    canvasEl.addEventListener('pointermove', (e) => {
+      if (!session.pointer.isDown) return;
+      if (session.pointer.id !== null && e.pointerId !== undefined && e.pointerId !== session.pointer.id) return;
+      const pt = toLogicalPoint(e.clientX, e.clientY);
+      session.pointer.currX = pt.x;
+      session.pointer.currY = pt.y;
+      session.pointer.canceled = pt.y > UI_LAYOUT.cancelZoneY;
+      if (!session.shooter.ready || session.isGameOver || session.pointer.canceled) return;
+      const dx = pt.x - session.pointer.startX;
+      const dy = pt.y - session.pointer.startY;
+      if (dy > -28) {
+        session.shooter.x = clampShooterX(pt.x, session.shooter.level);
+        session.shooter.aimAngle = -Math.PI / 2;
+      } else {
+        let ang = Math.atan2(dy, dx);
+        if (!Number.isFinite(ang) || Math.abs(ang - (-Math.PI / 2)) < 0.08) ang = -Math.PI / 2;
+        session.shooter.aimAngle = Math2D.clamp(ang, -Math.PI / 2 - PHYSICS_CONFIG.aimMaxTiltRad, -Math.PI / 2 + PHYSICS_CONFIG.aimMaxTiltRad);
+      }
+    });
+
+    function finishPointer() {
+      if (!session.pointer.isDown) return;
+      const shouldLaunch = !session.pointer.canceled && session.shooter.ready && !session.isGameOver && !session.isPaused;
+      const aimAngle = session.shooter.aimAngle;
+      clearPointerInput(session);
+      session.shooter.aimAngle = -Math.PI / 2;
+      if (shouldLaunch) launchShooterIce(session, aimAngle, audio);
+    }
+
+    canvasEl.addEventListener('pointerup', finishPointer);
+    canvasEl.addEventListener('pointercancel', () => { clearPointerInput(session); session.shooter.aimAngle = -Math.PI / 2; });
+
+    function openHelpAndPause() {
+      clearPointerInput(session);
+      if (!session.isTitleScreen && !session.isGameOver) session.isPaused = true;
+      modalView.showHelpModal();
+    }
+
+    function closeHelpAndResume() {
+      modalView.hideHelpModal();
+      if (!modalView.isConfirmOpen() && !session.isTitleScreen && !session.isGameOver) session.isPaused = false;
+    }
+
+    bindOn('helpBtn', 'click', (e) => { e.stopPropagation(); audio.unlock(); openHelpAndPause(); });
+    bindOn('openHelpFromStartBtn', 'click', (e) => { e.stopPropagation(); audio.unlock(); openHelpAndPause(); });
+    bindOn('openHelpFromConfirmBtn', 'click', (e) => { e.stopPropagation(); audio.unlock(); modalView.hideRestartConfirm(); openHelpAndPause(); });
+    bindOn('closeHelpBtn', 'click', (e) => { e.stopPropagation(); closeHelpAndResume(); });
+
+    bindOn('soundBtn', 'click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      audio.toggleEnabled();
+      modalView.syncSoundIcon(audio.isEnabled());
+    });
+
+    bindOn('restartTopBtn', 'click', (e) => {
+      e.stopPropagation();
+      audio.unlock();
+      if (session.isTitleScreen) return;
+      if (session.isGameOver) {
+        onRestartSameLevel();
+      } else {
+        clearPointerInput(session);
+        session.isPaused = true;
+        modalView.showRestartConfirm();
+      }
+    });
+
+    document.querySelectorAll('#levelSelectList .level-option').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.unlock();
+        const chosenId = getDifficultySpec(btn.dataset.difficulty).id;
+        resetSession(session, chosenId);
+        session.isTitleScreen = true;
+        modalView.syncStartScreen(chosenId, scoreRepo);
+      });
+    });
+
+    bindOn('startGameBtn', 'click', () => { audio.unlock(); onStartSelectedLevel(session.difficultyId); });
+    bindOn('cancelRestartBtn', 'click', () => {
+      modalView.hideRestartConfirm();
+      if (!modalView.isHelpOpen() && !session.isGameOver) session.isPaused = false;
+    });
+    bindOn('quitToTitleBtn', 'click', () => { scoreRepo.recordScore(session.difficultyId, session.score); onReturnToTitle(); });
+    bindOn('confirmRestartBtn', 'click', onRestartSameLevel);
+    bindOn('playAgainBtn', 'click', onRestartSameLevel);
+    bindOn('toTitleFromGameOverBtn', 'click', onReturnToTitle);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (modalView.isHelpOpen()) closeHelpAndResume();
+      else if (modalView.isConfirmOpen()) {
+        modalView.hideRestartConfirm();
+        if (!session.isGameOver) session.isPaused = false;
+      } else if (!session.isTitleScreen && !session.isGameOver) {
+        clearPointerInput(session);
+        session.isPaused = true;
+        modalView.showRestartConfirm();
+      }
+    });
+  }
+
+  // ==========================================
+  // 8. 合成ルート＆耐障害ループ起動
   // ==========================================
 
   api.createSceneRenderer = createSceneRenderer;

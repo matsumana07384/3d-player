@@ -526,7 +526,9 @@
   // ==========================================
 
   api.createInitialSessionState = createInitialSessionState;
+  api.computeAimRay = computeAimRay;
   api.clearPointerInput = clearPointerInput;
+  api.launchShooterIce = launchShooterIce;
   api.resetSession = resetSession;
   api.stepPhysics = stepPhysics;
   api.stepEffectsAndOrders = stepEffectsAndOrders;

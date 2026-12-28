@@ -690,6 +690,8 @@
 
   function createIceSpriteAtlas() {
     const cache = new Map();
+    let nextLevelToBuild = 1;
+    let isBuilding = false;
 
     function renderLevelOffscreen(level) {
       const off = document.createElement('canvas');
@@ -706,20 +708,46 @@
       return off;
     }
 
+    function ensureLevelCached(level) {
+      const spec = getIceSpec(level);
+      if (cache.has(spec.level)) return cache.get(spec.level);
+      try {
+        const sprite = renderLevelOffscreen(spec.level);
+        cache.set(spec.level, sprite);
+        return sprite;
+      } catch (_) {
+        cache.set(spec.level, null);
+        return null;
+      }
+    }
+
+    function buildNextChunk() {
+      if (!isBuilding) return;
+      const batchEnd = Math.min(ICE_SPECS.length, nextLevelToBuild + 1);
+      while (nextLevelToBuild <= batchEnd) {
+        ensureLevelCached(nextLevelToBuild);
+        nextLevelToBuild += 1;
+      }
+      if (nextLevelToBuild <= ICE_SPECS.length) {
+        requestAnimationFrame(buildNextChunk);
+      } else {
+        isBuilding = false;
+      }
+    }
+
     return Object.freeze({
       buildAll() {
-        for (let lv = 1; lv <= ICE_SPECS.length; lv++) {
-          if (cache.has(lv)) continue;
-          try {
-            cache.set(lv, renderLevelOffscreen(lv));
-          } catch (_) {
-            cache.set(lv, null);
-          }
+        // 起動直後に全種類を生成せず、最初に使う範囲だけ準備して残りを分割する。
+        for (let level = 1; level <= 3; level++) ensureLevelCached(level);
+        nextLevelToBuild = 4;
+        if (!isBuilding && nextLevelToBuild <= ICE_SPECS.length) {
+          isBuilding = true;
+          requestAnimationFrame(buildNextChunk);
         }
       },
       draw(targetCtx, level, cx, cy, radius, scale = 1, withShadow = true) {
         const spec = getIceSpec(level);
-        const sprite = cache.get(spec.level);
+        const sprite = ensureLevelCached(spec.level);
 
         targetCtx.save();
         targetCtx.translate(cx, cy);

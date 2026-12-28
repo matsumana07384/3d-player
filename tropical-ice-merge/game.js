@@ -750,7 +750,7 @@
 
     function buildNextChunk() {
       if (!isBuilding) return;
-      const batchEnd = Math.min(ICE_SPECS.length, nextLevelToBuild + 1);
+      const batchEnd = Math.min(ICE_SPECS.length, nextLevelToBuild);
       while (nextLevelToBuild <= batchEnd) {
         ensureLevelCached(nextLevelToBuild);
         nextLevelToBuild += 1;
@@ -914,7 +914,7 @@
 
       // 砂粒は固定乱数で生成して、フレームごとに変化させない。
       const sandRandom = Math2D.createSeededRandom(777);
-      for (let i = 0; i < 420; i++) {
+      for (let i = 0; i < 120; i++) {
         const x = sandRandom() * VIEWPORT.width;
         const y = 320 + sandRandom() * (VIEWPORT.height - 320);
         const size = 0.5 + sandRandom() * 1.2;
@@ -1231,7 +1231,7 @@
   function spawnMergeVisuals(session, x, y, level) {
     const spec = getIceSpec(level);
     session.shockwaves.push({ x, y, r: spec.radius * 0.5, maxR: spec.radius * 1.95, alpha: 0.9, color: spec.hiCol });
-    const count = 10 + spec.level * 2;
+    const count = 6 + Math.min(spec.level, 6);
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
       const spd = 90 + Math.random() * 180;
@@ -1249,7 +1249,7 @@
   }
 
   function spawnCoinBurst(session, fromX, fromY, totalReward) {
-    const coinCount = Math2D.clamp(Math.round(totalReward / 150), 4, 10);
+    const coinCount = Math2D.clamp(Math.round(totalReward / 220), 3, 6);
     const baseChunk = Math.floor(totalReward / coinCount);
     const remainder = totalReward - baseChunk * coinCount;
     const { x: badgeX, coinTargetX, coinTargetY } = UI_LAYOUT.scoreBadge;
@@ -1575,12 +1575,12 @@
         const env = envAtlas.getLayers();
         if (env) {
           ctx.drawImage(env.beach, 0, 0, VIEWPORT.width, VIEWPORT.height);
-          const shoreY = 314 + Math.sin(session.elapsedTime * 1.45) * 4.5;
+          const shoreY = 314;
           ctx.strokeStyle = 'rgba(255,255,255,0.88)';
           ctx.lineWidth = 3;
           ctx.beginPath();
-          for (let x = 0; x <= VIEWPORT.width; x += 16) {
-            const wy = shoreY + Math.sin(x * 0.026 + session.elapsedTime * 1.2) * 2.6;
+          for (let x = 0; x <= VIEWPORT.width; x += 24) {
+            const wy = shoreY + Math.sin(x * 0.026) * 2.2;
             if (x === 0) ctx.moveTo(x, wy);
             else ctx.lineTo(x, wy);
           }
@@ -1669,9 +1669,10 @@
         ctx.fillText('次へ', nextX, nextY + 62);
 
         // シンカ表アイコン
-        const slotW = (UI_LAYOUT.evolutionBoard.width - 20) / ICE_SPECS.length;
-        for (let i = 0; i < ICE_SPECS.length; i++) {
-          const lv = i + 1;
+        const displayLevels = [1, 3, 5, 7, 9, 10];
+        const slotW = (UI_LAYOUT.evolutionBoard.width - 20) / displayLevels.length;
+        for (let i = 0; i < displayLevels.length; i++) {
+          const lv = displayLevels[i];
           const cx = UI_LAYOUT.evolutionBoard.x + 10 + slotW * (i + 0.5);
           const cy = UI_LAYOUT.evolutionBoard.y + 48;
           if (lv === session.order.targetLevel) {

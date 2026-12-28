@@ -1,6 +1,6 @@
 (function (api) {
   'use strict';
-  const { Math2D } = api;
+  const { Math2D, traceRoundedRect } = api;
 
   // 4. アセット生成層：アイス10段階＆リアル背景アトラス（SRP & OCP）
   // ==========================================

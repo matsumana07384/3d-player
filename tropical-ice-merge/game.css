@@ -1,0 +1,176 @@
+* {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: linear-gradient(180deg, #56ccf2 0%, #2f80ed 45%, #f2d2a9 100%);
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    touch-action: none;
+  }
+  #app-wrapper {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #game-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 540px;
+    max-height: 960px;
+    aspect-ratio: 9 / 16;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.38);
+    overflow: hidden;
+    background: #87dcff;
+  }
+  @media (min-width: 560px) {
+    #game-shell {
+      height: 96vh;
+      width: auto;
+      border-radius: 26px;
+      border: 4px solid rgba(255, 255, 255, 0.65);
+    }
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  /* ボタンUI */
+  .top-controls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    gap: 8px;
+    z-index: 20;
+  }
+  .icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #ffe259 0%, #ffa751 100%);
+    border: 2.5px solid #fff;
+    box-shadow: 0 3px 0 #c97316, 0 4px 10px rgba(0,0,0,0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #5a2d00;
+    transition: transform 0.1s ease;
+  }
+  .icon-btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #c97316;
+  }
+  /* モーダル（ゲームオーバー・リスタート確認） */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(18, 35, 58, 0.68);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+    padding: 20px;
+  }
+  .modal-backdrop.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .modal-card {
+    width: 100%;
+    max-width: 350px;
+    background: linear-gradient(180deg, #fffdf7 0%, #fff3d6 100%);
+    border: 5px solid #e09f5a;
+    border-radius: 28px;
+    padding: 22px 20px 24px;
+    text-align: center;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.4), inset 0 2px 0 #ffffff;
+    transform: scale(0.88);
+    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .modal-backdrop.active .modal-card {
+    transform: scale(1);
+  }
+  .btn-primary {
+    background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+    color: white;
+    font-weight: 900;
+    font-size: 1.15rem;
+    padding: 13px 28px;
+    border-radius: 999px;
+    border: 3px solid #ffffff;
+    box-shadow: 0 5px 0 #146c34, 0 8px 16px rgba(0,0,0,0.25);
+    cursor: pointer;
+    transition: transform 0.1s ease;
+    width: 100%;
+    text-shadow: 0 2px 2px rgba(0,0,0,0.25);
+  }
+  .btn-primary:active {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #146c34;
+  }
+  .btn-secondary {
+    background: linear-gradient(180deg, #f3f4f6 0%, #d1d5db 100%);
+    color: #374151;
+    font-weight: 800;
+    font-size: 1rem;
+    padding: 10px 20px;
+    border-radius: 999px;
+    border: 3px solid #ffffff;
+    box-shadow: 0 4px 0 #9ca3af;
+    cursor: pointer;
+    flex: 1;
+  }
+  .btn-secondary:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 #9ca3af;
+  }
+  /* スタート画面・レベル選択カード */
+  .start-card {
+    max-width: 390px;
+    max-height: 92%;
+    overflow-y: auto;
+    padding: 18px 16px 20px;
+  }
+  .level-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 16px;
+    border: 2.5px solid #ead3a8;
+    background: rgba(255, 255, 255, 0.82);
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  }
+  .level-option.selected {
+    border-color: #f59e0b;
+    background: linear-gradient(90deg, #fffbeb 0%, #fef3c7 100%);
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.25), inset 0 0 0 1.5px #fbbf24;
+    transform: scale(1.015);
+  }
+  .level-badge {
+    display: inline-block;
+    font-size: 0.68rem;
+    font-weight: 900;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #fff;
+  }

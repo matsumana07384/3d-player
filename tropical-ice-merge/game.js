@@ -328,8 +328,8 @@
   // 4. 高速オフスクリーンCanvas アトラス（起動時数十msで完了・フォールバック内蔵）
   // ==========================================
   const SPRITE_BASE_RADIUS = 100;
-  const SPRITE_CANVAS_SIZE = 320;
-  const SPRITE_CENTER_OFFSET_Y = 22;
+  const SPRITE_CANVAS_SIZE = 380;
+  const SPRITE_CENTER_OFFSET_Y = 24;
 
   const IceArtKit = Object.freeze({
     scoop(c, sx, sy, sr, hiCol, mainCol, midCol, deepCol) {
@@ -350,18 +350,40 @@
       c.arc(sx, sy, sr, 0, Math.PI * 2);
       c.fill();
 
-      // 結晶スジ・気泡質感
-      c.strokeStyle = 'rgba(255,255,255,0.22)';
-      c.lineWidth = 2;
-      for (let i = -2; i <= 2; i++) {
+      // 結晶スジ・気泡・微細な凹凸を重ねて、平面的な円に見えないようにする。
+      c.save();
+      c.beginPath();
+      c.arc(sx, sy, sr * 0.96, 0, Math.PI * 2);
+      c.clip();
+      c.strokeStyle = 'rgba(255,255,255,0.24)';
+      c.lineWidth = Math.max(1.4, sr * 0.018);
+      for (let i = -4; i <= 4; i++) {
         c.beginPath();
-        c.moveTo(sx - sr * 0.75, sy + i * sr * 0.22);
-        c.quadraticCurveTo(sx, sy + i * sr * 0.28 + 4, sx + sr * 0.75, sy + i * sr * 0.22);
+        c.moveTo(sx - sr * 0.86, sy + i * sr * 0.18);
+        c.quadraticCurveTo(sx, sy + i * sr * 0.22 + Math.sin(i * 2.4) * sr * 0.08, sx + sr * 0.86, sy + i * sr * 0.18);
         c.stroke();
       }
+      for (let i = 0; i < 28; i++) {
+        const angle = i * 2.399;
+        const distance = sr * (0.18 + ((i * 37) % 71) / 100);
+        const px = sx + Math.cos(angle) * distance;
+        const py = sy + Math.sin(angle) * distance;
+        const pore = sr * (0.012 + (i % 4) * 0.006);
+        c.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.3)' : 'rgba(55,25,10,0.13)';
+        c.beginPath();
+        c.arc(px, py, pore, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+
+      c.strokeStyle = 'rgba(255,255,255,0.44)';
+      c.lineWidth = Math.max(2, sr * 0.035);
+      c.beginPath();
+      c.arc(sx, sy, sr * 0.92, Math.PI * 1.05, Math.PI * 1.72);
+      c.stroke();
       c.fillStyle = 'rgba(255,255,255,0.55)';
       c.beginPath();
-      c.ellipse(sx - sr * 0.35, sy - sr * 0.36, sr * 0.24, sr * 0.13, -0.55, 0, Math.PI * 2);
+      c.ellipse(sx - sr * 0.36, sy - sr * 0.4, sr * 0.28, sr * 0.15, -0.55, 0, Math.PI * 2);
       c.fill();
       c.restore();
     },
@@ -391,6 +413,11 @@
         c.fill();
         c.lineWidth = 1.6;
         c.strokeStyle = 'rgba(70, 30, 10, 0.22)';
+        c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,0.42)';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.ellipse(ox - rx * 0.1, y - ry * 0.28, rx * 0.62, ry * 0.28, curlDir * 0.12, Math.PI * 1.05, Math.PI * 1.72);
         c.stroke();
       }
 
@@ -830,6 +857,47 @@
       bc.fillStyle = skyGrad;
       bc.fillRect(0, 0, VIEWPORT.width, 265);
 
+      // 太陽のハローと遠景の雲で、背景を一色のグラデーションから奥行きのある空へ。
+      const sunGlow = bc.createRadialGradient(440, 78, 8, 440, 78, 130);
+      sunGlow.addColorStop(0, 'rgba(255, 252, 210, 0.95)');
+      sunGlow.addColorStop(0.35, 'rgba(255, 235, 140, 0.34)');
+      sunGlow.addColorStop(1, 'rgba(255, 235, 140, 0)');
+      bc.fillStyle = sunGlow;
+      bc.fillRect(300, 0, 240, 210);
+
+      const drawCloud = (x, y, scale) => {
+        bc.save();
+        bc.translate(x, y);
+        bc.scale(scale, scale);
+        [[-42, 8, 22], [-18, -5, 31], [16, -10, 35], [46, 4, 24], [0, 10, 28]].forEach(([px, py, r]) => {
+          const cloud = bc.createRadialGradient(px - r * 0.25, py - r * 0.35, 2, px, py, r);
+          cloud.addColorStop(0, 'rgba(255,255,255,0.96)');
+          cloud.addColorStop(0.72, 'rgba(248,253,255,0.84)');
+          cloud.addColorStop(1, 'rgba(205,231,247,0.55)');
+          bc.fillStyle = cloud;
+          bc.beginPath();
+          bc.arc(px, py, r, 0, Math.PI * 2);
+          bc.fill();
+        });
+        bc.restore();
+      };
+      drawCloud(112, 165, 0.9);
+      drawCloud(420, 184, 0.72);
+
+      // 遠くの島を海の手前に置き、画面にレイヤー感を出す。
+      [[18, 138, 76, 229], [350, 528, 434, 218]].forEach(([left, right, peakX, peakY]) => {
+        const island = bc.createLinearGradient(peakX, peakY, peakX, 255);
+        island.addColorStop(0, '#5c9ead');
+        island.addColorStop(1, '#8ec9b5');
+        bc.fillStyle = island;
+        bc.beginPath();
+        bc.moveTo(left, 250);
+        bc.quadraticCurveTo((left + peakX) * 0.5, peakY + 8, peakX, peakY);
+        bc.quadraticCurveTo((peakX + right) * 0.5, peakY + 10, right, 250);
+        bc.closePath();
+        bc.fill();
+      });
+
       const seaGrad = bc.createLinearGradient(0, 248, 0, 322);
       seaGrad.addColorStop(0, '#01579b');
       seaGrad.addColorStop(0.55, '#00b4cc');
@@ -843,6 +911,16 @@
       sandGrad.addColorStop(1, '#dfbe88');
       bc.fillStyle = sandGrad;
       bc.fillRect(0, 312, VIEWPORT.width, VIEWPORT.height - 312);
+
+      // 砂粒は固定乱数で生成して、フレームごとに変化させない。
+      const sandRandom = Math2D.createSeededRandom(777);
+      for (let i = 0; i < 420; i++) {
+        const x = sandRandom() * VIEWPORT.width;
+        const y = 320 + sandRandom() * (VIEWPORT.height - 320);
+        const size = 0.5 + sandRandom() * 1.2;
+        bc.fillStyle = sandRandom() > 0.5 ? 'rgba(255,252,242,0.42)' : 'rgba(168,122,68,0.2)';
+        bc.fillRect(x, y, size, size);
+      }
 
       // パラソル支柱
       fillWoodGrain(bc, 258, 95, 24, 195, { vertical: true, baseColors: ['#7d491e', '#bd7e43', '#5c3312'], seed: 555 });

@@ -97,6 +97,21 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   // 逆立ち時に頭頂部が床へ届く高さ（モデルの頭頂部基準）
   const headSpinContactHeight = 3.6;
 
+  // 風船はシーン上空から飛んできて、キャラクターの左手に留まる。
+  const balloon = new THREE.Group();
+  const balloonBody = ball(0.42, 0xF2917E, 0.82, 1.08, 0.82);
+  balloonBody.position.y = 1.1;
+  balloon.add(balloonBody);
+  const balloonString = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.012, 0.012, 1.05, 8),
+    mat(COLORS.cocoa, 0.8)
+  );
+  balloonString.position.y = 0.52;
+  balloon.add(balloonString);
+  balloon.position.set(-3.8, 4.8, 0.8);
+  balloon.visible = false;
+  scene.add(balloon);
+
 
   // --- interaction: drag to rotate ----------------------------
   let dragging = false, moved = 0, px = 0, py = 0;
@@ -245,6 +260,8 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   let sleepT = -1;
   let eatT = -1;
   let hideT = -1;
+  let balloonT = -1;
+  let balloonHeld = false;
   let headTiltHoldX = 0;
   let headTiltHoldZ = 0;
   let blinkT = 0;
@@ -262,7 +279,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   const animationTimers = () => [
     jumpT, spinT, waveT, bothWaveT, hopscotchT, takeAwayT, winkT,
     touchT, frontT, headSpinT, powerSpinT, umbrellaHoldT, umbrellaOpenT,
-    umbrellaCloseT, umbrellaReleaseT, sleepT, eatT, hideT,
+    umbrellaCloseT, umbrellaReleaseT, sleepT, eatT, hideT, balloonT,
   ];
 
   function resetFeet() {
@@ -305,6 +322,13 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
   function sleep() { if (!isBusy()) { sleepT = 0; playSound('sleep'); } }
   function eat() { if (!isBusy()) { eatT = 0; playSound('eat'); } }
   function hide() { if (!isBusy()) { hideT = 0; playSound('hide'); } }
+  function holdBalloon() {
+    if (isBusy() || balloonHeld) return;
+    balloon.visible = true;
+    balloon.position.set(-3.8, 4.8, 0.8);
+    balloon.rotation.set(0, 0, 0);
+    balloonT = 0;
+  }
   function randomPlay() {
     if (isBusy()) return;
     const actions = Object.keys(actionHandlers).filter((name) => name !== 'randomPlay' && name !== 'front');
@@ -362,8 +386,18 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
     jumpT = spinT = waveT = bothWaveT = hopscotchT = takeAwayT = -1;
     winkT = touchT = frontT = headSpinT = powerSpinT = -1;
     sleepT = eatT = hideT = -1;
+    balloonT = -1;
     chara.visible = true;
     chara.position.x = 0;
+    if (balloonHeld) {
+      if (balloon.parent !== armL) armL.add(balloon);
+      balloon.position.set(-0.05, -0.72, 0.35);
+      balloon.rotation.set(0, 0, 0);
+    } else if (balloon.parent !== scene) {
+      scene.add(balloon);
+      balloon.position.set(-3.8, 4.8, 0.8);
+    }
+    if (!balloonHeld) balloon.visible = false;
 
     bouncer.scale.set(1, 1, 1);
     resetFeet();
@@ -453,6 +487,7 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
       sleep,
       eat,
       hide,
+      balloon: holdBalloon,
       touch: playTouch,
       umbrellaHold: holdUmbrella,
       umbrellaOpen: openUmbrella,
@@ -978,6 +1013,24 @@ import { createTriceratopsCharacter } from '../characters/triceratops.js';
           const scale = 0.75 + easeOutCubic(appear) * 0.25;
           bouncer.scale.set(scale, scale, scale);
         }
+      }
+    }
+
+    // balloon: fly into the hand and stay there.
+    if (balloonT >= 0) {
+      balloonT += dt;
+      const p = Math.min(1, balloonT / 1.1);
+      const target = new THREE.Vector3();
+      armL.getWorldPosition(target);
+      target.y += 0.35;
+      balloon.position.lerpVectors(new THREE.Vector3(-3.8, 4.8, 0.8), target, easeOutCubic(p));
+      balloon.rotation.z = Math.sin(balloonT * 8) * 0.08;
+      if (p >= 1) {
+        balloonT = -1;
+        balloonHeld = true;
+        armL.add(balloon);
+        balloon.position.set(-0.05, -0.72, 0.35);
+        balloon.rotation.set(0, 0, 0);
       }
     }
 
